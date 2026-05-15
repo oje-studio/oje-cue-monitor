@@ -231,6 +231,8 @@ class MainWindow(QMainWindow):
         self._dirty           = False
         self._autosave_fresh  = True   # does the autosave file reflect current state?
         self._state_dir       = self._compute_state_dir()
+        self._undo_stack: list = []
+        self._redo_stack: list = []
 
         self._init_log()
         self._scan_audio_devices()
@@ -378,6 +380,9 @@ class MainWindow(QMainWindow):
         self._table.row_move_requested.connect(self._on_row_move)
         self._table.divider_add_requested.connect(self._on_divider_add)
         self._table.cue_selected.connect(self._on_cue_selected)
+        self._table.undo_requested.connect(self._do_undo)
+        self._table.redo_requested.connect(self._do_redo)
+        self._table.rows_paste_requested.connect(self._on_rows_paste)
 
         self._edit_toolbar = CueEditToolbar(self._table)
         self._edit_toolbar.setVisible(False)
@@ -820,7 +825,7 @@ class MainWindow(QMainWindow):
         self._perf_view.apply_settings(settings)
 
         # Operator edit panel
-        self._op_panel.set_operators(settings.operator_names)
+        self._op_panel.set_operators(settings.operator_names, settings.operator_colors)
         if self._edit_mode:
             row = self._table.currentRow()
             if 0 <= row < len(self._engine.cues):
@@ -936,6 +941,7 @@ class MainWindow(QMainWindow):
                 self._op_panel.show_for_cue(row, cue)
 
     def _on_operator_changed(self, row: int, op_name: str, comment: str):
+        self._push_undo()
         self._engine.update_operator_comment(row, op_name, comment)
         # Refresh table row to show updated summary
         self._table.load_cues(self._engine.cues)
@@ -943,6 +949,7 @@ class MainWindow(QMainWindow):
         self._mark_dirty()
 
     def _on_cue_edit(self, row: int, field: str, value: str):
+        self._push_undo()
         self._engine.update_cue_field(row, field, value)
         if field == "timecode":
             self._table.load_cues(self._engine.cues)
@@ -958,6 +965,7 @@ class MainWindow(QMainWindow):
         self._mark_dirty()
 
     def _on_row_add(self, after_row: int):
+        self._push_undo()
         self._engine.add_cue(after_index_0=after_row)
         self._table.load_cues(self._engine.cues)
         self._table.set_edit_mode(True)
@@ -975,6 +983,7 @@ class MainWindow(QMainWindow):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
+            self._push_undo()
             self._engine.remove_cue(row)
             self._table.load_cues(self._engine.cues)
             self._table.set_edit_mode(True)
@@ -989,12 +998,14 @@ class MainWindow(QMainWindow):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
+            self._push_undo()
             self._engine.remove_cues(rows)
             self._table.load_cues(self._engine.cues)
             self._table.set_edit_mode(True)
             self._mark_dirty()
 
     def _on_divider_add(self, after_row: int):
+        self._push_undo()
         self._engine.add_cue(after_index_0=after_row, is_divider=True)
         self._table.load_cues(self._engine.cues)
         self._table.set_edit_mode(True)
@@ -1003,10 +1014,64 @@ class MainWindow(QMainWindow):
         self._mark_dirty()
 
     def _on_row_move(self, from_row: int, to_row: int):
+        self._push_undo()
         self._engine.move_cue(from_row, to_row)
         self._table.load_cues(self._engine.cues)
         self._table.set_edit_mode(True)
         self._table.setCurrentCell(to_row, self._table.currentColumn())
+        self._mark_dirty()
+
+    # ── undo / redo / paste ────────────────────────────────────────────────
+
+    def _push_undo(self):
+        self._undo_stack.append(self._engine.to_show_cues())
+        self._redo_stack.clear()
+        if len(self._undo_stack) > 50:
+            self._undo_stack.pop(0)
+
+    def _do_undo(self):
+        if not self._undo_stack:
+            return
+        self._redo_stack.append(self._engine.to_show_cues())
+        snapshot = self._undo_stack.pop()
+        self._engine.load_show_cues(snapshot)
+        self._table.load_cues(self._engine.cues)
+        if self._edit_mode:
+            self._table.set_edit_mode(True)
+        self._mark_dirty()
+
+    def _do_redo(self):
+        if not self._redo_stack:
+            return
+        self._undo_stack.append(self._engine.to_show_cues())
+        snapshot = self._redo_stack.pop()
+        self._engine.load_show_cues(snapshot)
+        self._table.load_cues(self._engine.cues)
+        if self._edit_mode:
+            self._table.set_edit_mode(True)
+        self._mark_dirty()
+
+    def _on_rows_paste(self, after_row: int, rows_data: list):
+        self._push_undo()
+        for i, data in enumerate(rows_data):
+            is_div = data.get("is_divider", False)
+            cue = self._engine.add_cue(after_index_0=after_row + i, is_divider=is_div)
+            cue.name = data.get("name", "")
+            cue.description = data.get("description", "")
+            cue.color = data.get("color", "")
+            cue.group = data.get("group", "")
+            cue.operator_comments = dict(data.get("operator_comments", {}))
+            tc = data.get("timecode", "")
+            if tc.strip() and not is_div:
+                cue.timecode = tc
+                try:
+                    h, m, s, f = self._engine.parse_timecode(tc)
+                    cue.frames = self._engine.tc_to_frames(h, m, s, f)
+                except Exception:
+                    pass
+        self._table.load_cues(self._engine.cues)
+        if self._edit_mode:
+            self._table.set_edit_mode(True)
         self._mark_dirty()
 
     # ── decoder ───────────────────────────────────────────────────────────────
@@ -1384,12 +1449,20 @@ class MainWindow(QMainWindow):
             "<br>"
             f"<h3 style='color:{h_color};'>Edit Mode</h3>"
             f"<table cellpadding='4' style='color:{body_color}; font-size:13px;'>"
+            f"<tr><td style='{kbd}'>Enter</td>"
+            "    <td>Start editing cell / save and close</td></tr>"
+            f"<tr><td style='{kbd}'>{_mod}+Z</td>"
+            "    <td>Undo last cue operation</td></tr>"
+            f"<tr><td style='{kbd}'>{_mod}+Shift+Z</td>"
+            "    <td>Redo</td></tr>"
+            f"<tr><td style='{kbd}'>{_mod}+C / {_mod}+V</td>"
+            "    <td>Copy / paste selected rows</td></tr>"
+            f"<tr><td style='{kbd}'>Delete</td>"
+            "    <td>Delete selected rows</td></tr>"
             f"<tr><td style='{kbd}'>+ Cue</td>"
             "    <td>Add cue after selection</td></tr>"
             f"<tr><td style='{kbd}'>+ Section</td>"
             "    <td>Add section divider</td></tr>"
-            f"<tr><td style='{kbd}'>Delete</td>"
-            "    <td>Delete selected rows (multi-select)</td></tr>"
             f"<tr><td style='{kbd}'>Up / Down</td>"
             "    <td>Move selected cue</td></tr>"
             "</table>"

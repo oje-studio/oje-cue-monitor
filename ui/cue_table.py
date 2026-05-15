@@ -4,7 +4,7 @@ from PyQt6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView,
     QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QStyledItemDelegate,
     QComboBox, QStyleOptionViewItem, QLabel, QLineEdit, QPlainTextEdit,
-    QFrame,
+    QFrame, QApplication,
 )
 from PyQt6.QtCore import Qt, pyqtSignal, QModelIndex, QRect
 from PyQt6.QtGui import QColor, QFont, QBrush, QPainter, QPixmap, QIcon
@@ -111,21 +111,20 @@ class ColorDelegate(QStyledItemDelegate):
     this cue?" signal.  Empty cues show a faint em-dash.
     """
 
-    PILL_HEIGHT = 12
+    SWATCH_SIZE = 18
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex):
         color = _named_bg(index.data(Qt.ItemDataRole.DisplayRole) or "")
         painter.save()
         if color:
             cell = option.rect
-            pill_w = max(cell.width() - 16, 0)
-            pill_h = self.PILL_HEIGHT
-            x = cell.x() + 8
-            y = cell.center().y() - pill_h // 2
+            s = self.SWATCH_SIZE
+            x = cell.center().x() - s // 2
+            y = cell.center().y() - s // 2
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.setBrush(QBrush(color))
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawRoundedRect(x, y, pill_w, pill_h, pill_h / 2, pill_h / 2)
+            painter.drawEllipse(x, y, s, s)
         else:
             painter.setPen(QColor(theme.TEXT_DISABLED))
             f = QFont(); f.setPointSize(11)
@@ -369,6 +368,9 @@ class CueTable(QTableWidget):
     row_move_requested    = pyqtSignal(int, int)
     divider_add_requested = pyqtSignal(int)
     cue_selected          = pyqtSignal(int)
+    undo_requested        = pyqtSignal()
+    redo_requested        = pyqtSignal()
+    rows_paste_requested  = pyqtSignal(int, list)
 
     def __init__(self, parent=None):
         super().__init__(0, len(COLUMNS), parent)
@@ -380,6 +382,7 @@ class CueTable(QTableWidget):
         self._highlighted_siblings: List[int] = []
         self._section_counts: Dict[int, int] = {}
         self._active_row: int = -1
+        self._copied_rows: list = []
 
         self.setHorizontalHeaderLabels(COLUMNS)
         hh = self.horizontalHeader()
@@ -570,11 +573,14 @@ class CueTable(QTableWidget):
             and idx.row() < len(self._cues)
         ):
             cue = self._cues[idx.row()]
-            # Divider rows show a fold arrow in the first column; make that
-            # arrow behave like a real disclosure control on single click.
             if cue.is_divider and not self._edit_mode and idx.column() == 0:
                 self.toggle_group(idx.row())
                 self.setCurrentCell(idx.row(), idx.column())
+                return
+            if (self._edit_mode and idx.column() == COL_COLOR
+                    and not cue.is_divider):
+                super().mousePressEvent(event)
+                self.editItem(self.item(idx.row(), COL_COLOR))
                 return
         super().mousePressEvent(event)
 
@@ -829,6 +835,79 @@ class CueTable(QTableWidget):
         if 0 <= row < self.rowCount() - 1:
             self.row_move_requested.emit(row, row + 1)
 
+    # ── Enter-to-edit / save, undo, copy-paste ───────────────────────────────
+
+    def closeEditor(self, editor, hint):
+        if hint == QStyledItemDelegate.EndEditHint.EditNextItem:
+            hint = QStyledItemDelegate.EndEditHint.NoHint
+        super().closeEditor(editor, hint)
+
+    def keyPressEvent(self, event):
+        key = event.key()
+        mod = event.modifiers()
+        not_editing = self.state() != QAbstractItemView.State.EditingState
+
+        if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self._edit_mode and not_editing:
+            row, col = self.currentRow(), self.currentColumn()
+            if 0 <= row < len(self._cues):
+                cue = self._cues[row]
+                if col == 1 and not cue.is_divider:
+                    self._open_timecode_editor(row)
+                    return
+                if col in (2, 3) or (cue.is_divider and col == 2):
+                    item = self.item(row, col)
+                    if item:
+                        self.editItem(item)
+                    return
+                if col == COL_COLOR and not cue.is_divider:
+                    item = self.item(row, col)
+                    if item:
+                        self.editItem(item)
+                    return
+            return
+
+        ctrl = bool(mod & Qt.KeyboardModifier.ControlModifier)
+        shift = bool(mod & Qt.KeyboardModifier.ShiftModifier)
+
+        if key == Qt.Key.Key_Z and ctrl and not_editing:
+            (self.redo_requested if shift else self.undo_requested).emit()
+            return
+
+        if key == Qt.Key.Key_C and ctrl and not_editing:
+            self._copy_selected_rows()
+            return
+
+        if key == Qt.Key.Key_V and ctrl and self._edit_mode and not_editing:
+            self._paste_rows()
+            return
+
+        if key in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and self._edit_mode and not_editing:
+            self.delete_selected_rows()
+            return
+
+        super().keyPressEvent(event)
+
+    def _copy_selected_rows(self):
+        rows = sorted(set(idx.row() for idx in self.selectedIndexes()))
+        self._copied_rows = []
+        for r in rows:
+            if r < len(self._cues):
+                cue = self._cues[r]
+                self._copied_rows.append({
+                    "timecode": cue.timecode,
+                    "name": cue.name,
+                    "description": cue.description,
+                    "color": cue.color,
+                    "group": cue.group,
+                    "operator_comments": dict(cue.operator_comments),
+                    "is_divider": cue.is_divider,
+                })
+
+    def _paste_rows(self):
+        if not self._copied_rows:
+            return
+        self.rows_paste_requested.emit(self.currentRow(), list(self._copied_rows))
+
 
 # ── Operator Edit Panel ───────────────────────────────────────────────────────
 
@@ -840,26 +919,26 @@ class OperatorEditPanel(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setStyleSheet(
-            "OperatorEditPanel { background: #1a1a1a; border-left: 1px solid #333; }"
+            f"OperatorEditPanel {{ background: {theme.BG_SURFACE}; "
+            f"border-left: 1px solid {theme.BORDER}; }}"
         )
         self._current_row = -1
         self._operator_names: List[str] = []
+        self._operator_colors: Dict[str, str] = {}
         self._fields: Dict[str, _OperatorCommentEdit] = {}
         self._field_widgets: list = []
 
         self._root_lay = QVBoxLayout(self)
-        self._root_lay.setContentsMargins(12, 8, 12, 8)
-        self._root_lay.setSpacing(6)
+        self._root_lay.setContentsMargins(12, 12, 12, 8)
+        self._root_lay.setSpacing(8)
 
         self._title = QLabel("OPERATOR COMMENTS")
         self._title.setStyleSheet(
-            "color: #7a7acd; font-size: 10px; font-weight: bold; letter-spacing: 2px;"
+            f"color: {theme.SEMANTIC_INFO}; font-size: 10px; "
+            f"font-weight: 600; letter-spacing: 2px;"
         )
         self._root_lay.addWidget(self._title)
 
-        # Scroll area lets the panel handle many operators or tall comments
-        # without needing a fixed pixel height (which used to fight with the
-        # splitter that owns this widget).
         from PyQt6.QtWidgets import QScrollArea
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -870,15 +949,15 @@ class OperatorEditPanel(QFrame):
         self._fields_container.setStyleSheet("background: transparent;")
         self._fields_lay = QVBoxLayout(self._fields_container)
         self._fields_lay.setContentsMargins(0, 0, 0, 0)
-        self._fields_lay.setSpacing(8)
+        self._fields_lay.setSpacing(10)
         scroll.setWidget(self._fields_container)
         self._root_lay.addWidget(scroll, 1)
         self.setMinimumWidth(280)
 
-    def set_operators(self, operator_names: List[str]):
+    def set_operators(self, operator_names: List[str],
+                      operator_colors: Dict[str, str] = None):
         self._operator_names = operator_names
-        # Clear existing widgets AND any leftover stretch so the previous
-        # bottom-spacer doesn't accumulate across rebuilds.
+        self._operator_colors = operator_colors or {}
         while self._fields_lay.count():
             item = self._fields_lay.takeAt(0)
             w = item.widget()
@@ -892,21 +971,26 @@ class OperatorEditPanel(QFrame):
             row_w = QWidget()
             row_lay = QVBoxLayout(row_w)
             row_lay.setContentsMargins(0, 0, 0, 0)
-            row_lay.setSpacing(2)
+            row_lay.setSpacing(4)
 
+            op_color = self._operator_colors.get(name) or theme.operator_color(name, operator_names)
             lbl = QLabel(name.upper())
             lbl.setStyleSheet(
-                "color: #8888cc; font-size: 10px; font-weight: bold; letter-spacing: 1.5px;"
+                f"color: {op_color}; font-size: 10px; "
+                f"font-weight: 600; letter-spacing: 1.5px;"
             )
             row_lay.addWidget(lbl)
 
             edit = _OperatorCommentEdit()
-            edit.setPlaceholderText("Multi-line comment…")
+            edit.setPlaceholderText(f"Notes for {name}…")
             edit.setMinimumHeight(58)
             edit.setStyleSheet(
-                "QPlainTextEdit { background: #222; color: #ddd; border: 1px solid #3a3a3a; "
-                "border-radius: 3px; padding: 4px 6px; font-size: 12px; }"
-                "QPlainTextEdit:focus { border-color: #5577bb; }"
+                f"QPlainTextEdit {{ background: {theme.BG_INPUT}; "
+                f"color: {theme.TEXT_PRIMARY}; "
+                f"border: 1px solid {theme.BORDER}; "
+                f"border-radius: {theme.RADIUS_SM}px; "
+                f"padding: 6px 8px; font-size: 12px; }}"
+                f"QPlainTextEdit:focus {{ border-color: {theme.SEMANTIC_INFO}; }}"
             )
             edit.editingFinished.connect(lambda n=name, e=edit: self._on_edit(n, e))
             row_lay.addWidget(edit)
@@ -915,10 +999,7 @@ class OperatorEditPanel(QFrame):
             self._fields_lay.addWidget(row_w)
             self._field_widgets.append(row_w)
 
-        # Bottom stretch keeps operator rows pinned at the top instead of
-        # the QPlainTextEdits ballooning to fill an oversized panel.
         self._fields_lay.addStretch(1)
-        # Don't lock our height — the splitter owns it.
         self.setMinimumHeight(0)
 
     def show_for_cue(self, row: int, cue: Cue):
