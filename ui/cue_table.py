@@ -630,7 +630,7 @@ class CueTable(QTableWidget):
             if idx.column() == 1 and self._edit_mode and not cue.is_divider:
                 self._open_timecode_editor(idx.row())
                 return
-            if idx.column() == COL_COLOR and self._edit_mode and not cue.is_divider:
+            if idx.column() == COL_COLOR and self._edit_mode:
                 self._open_color_picker(idx.row())
                 return
         super().mouseDoubleClickEvent(event)
@@ -647,8 +647,7 @@ class CueTable(QTableWidget):
                 self.toggle_group(idx.row())
                 self.setCurrentCell(idx.row(), idx.column())
                 return
-            if (self._edit_mode and idx.column() == COL_COLOR
-                    and not cue.is_divider):
+            if self._edit_mode and idx.column() == COL_COLOR:
                 self.setCurrentCell(idx.row(), idx.column())
                 self._open_color_picker(idx.row())
                 return
@@ -722,6 +721,11 @@ class CueTable(QTableWidget):
         popup.show()
 
     def _apply_color(self, row: int, color: str):
+        self._block_signal = True
+        item = self.item(row, COL_COLOR)
+        if item:
+            item.setText(color)
+        self._block_signal = False
         self.cue_data_changed.emit(row, "color", color)
 
     # ── highlight ─────────────────────────────────────────────────────────────
@@ -761,16 +765,15 @@ class CueTable(QTableWidget):
                 item0 = self.item(row, 0)
                 if item0:
                     item0.setText(arrow)
+                section_bg = C_SECTION_BG
+                custom_bg = _named_bg(cue.color) if cue.color else None
+                if custom_bg:
+                    section_bg = _color_blend(C_SECTION_BG, custom_bg, 0.15)
                 for col in range(self.columnCount()):
                     item = self.item(row, col)
                     if not item:
                         continue
-                    item.setBackground(QBrush(C_SECTION_BG))
-                    # Section name is brighter than the trailing
-                    # "· N cues" text — Qt items are single-foreground,
-                    # so we settle on the brighter section colour for
-                    # the whole cell and rely on the count's quieter
-                    # phrasing to step back visually.
+                    item.setBackground(QBrush(section_bg))
                     item.setForeground(QBrush(C_SECTION_TEXT))
                     _bold(item, True)
                 continue
@@ -945,7 +948,7 @@ class CueTable(QTableWidget):
                     if item:
                         self.editItem(item)
                     return
-                if col == COL_COLOR and not cue.is_divider:
+                if col == COL_COLOR:
                     self._open_color_picker(row)
                     return
             return
