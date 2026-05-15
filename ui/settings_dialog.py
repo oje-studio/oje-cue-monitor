@@ -3,9 +3,10 @@ from typing import List, Optional, Dict
 
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QComboBox, QSpinBox, QLineEdit, QFileDialog, QGroupBox,
-    QFormLayout, QScrollArea, QWidget, QFrame, QCheckBox,
+    QComboBox, QSpinBox, QLineEdit, QFileDialog,
+    QScrollArea, QWidget, QFrame, QCheckBox,
     QColorDialog, QTabWidget, QSizePolicy, QGraphicsDropShadowEffect,
+    QSlider,
 )
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QFont, QPixmap, QColor
@@ -52,7 +53,7 @@ def _dialog_qss() -> str:
         f"QDialog {{ background: {theme.BG_APP}; }}"
         f"QScrollArea, QScrollArea > QWidget > QWidget "
         f"{{ background: transparent; border: none; }}"
-        f"QLabel {{ color: {theme.TEXT_PRIMARY}; }}"
+        f"QLabel {{ color: {theme.TEXT_PRIMARY}; border: none; }}"
 
         f"QLineEdit, QSpinBox, QComboBox {{ "
         f"background: {theme.BG_INPUT}; "
@@ -113,6 +114,19 @@ def _ghost_icon_btn_qss() -> str:
     )
 
 
+def _slider_qss() -> str:
+    return (
+        f"QSlider::groove:horizontal {{ "
+        f"background: {theme.BG_INPUT}; height: 4px; border-radius: 2px; }}"
+        f"QSlider::handle:horizontal {{ "
+        f"background: {theme.SEMANTIC_INFO}; width: 16px; height: 16px; "
+        f"margin: -6px 0; border-radius: 8px; border: none; }}"
+        f"QSlider::handle:horizontal:hover {{ background: #4a8ad4; }}"
+        f"QSlider::sub-page:horizontal {{ "
+        f"background: {theme.SEMANTIC_INFO}; border-radius: 2px; }}"
+    )
+
+
 # ── Helpers ─────────────────────────────────────────────────────
 
 def _section_label(text: str) -> QLabel:
@@ -120,7 +134,7 @@ def _section_label(text: str) -> QLabel:
     lbl.setStyleSheet(
         f"color: {theme.TEXT_MUTED}; font-size: 11px; "
         f"font-weight: 600; letter-spacing: 1.5px; "
-        f"padding: 0; margin: 0;"
+        f"padding: 0; margin: 0; border: none;"
     )
     return lbl
 
@@ -130,14 +144,14 @@ def _field_label(text: str) -> QLabel:
     lbl.setStyleSheet(
         f"color: {theme.TEXT_DIM}; font-size: 10px; "
         f"font-weight: 600; letter-spacing: 1px; "
-        f"margin-bottom: 2px;"
+        f"margin-bottom: 2px; border: none;"
     )
     return lbl
 
 
 def _hint_label(text: str) -> QLabel:
     lbl = QLabel(text)
-    lbl.setStyleSheet(f"color: {theme.TEXT_DIM}; font-size: 11px;")
+    lbl.setStyleSheet(f"color: {theme.TEXT_DIM}; font-size: 11px; border: none;")
     lbl.setWordWrap(True)
     return lbl
 
@@ -255,17 +269,17 @@ class _FontPreview(QFrame):
         tag = QLabel("CURRENT CUE")
         tag.setStyleSheet(
             f"color: {theme.TEXT_DIM}; font-size: 10px; "
-            f"font-weight: 600; letter-spacing: 3px;"
+            f"font-weight: 600; letter-spacing: 3px; border: none;"
         )
         root.addWidget(tag)
 
         self._name_lbl = QLabel("Opening Number")
-        self._name_lbl.setStyleSheet(f"color: {theme.TEXT_BRIGHT};")
+        self._name_lbl.setStyleSheet(f"color: {theme.TEXT_BRIGHT}; border: none;")
         self._name_lbl.setWordWrap(True)
         root.addWidget(self._name_lbl)
 
         self._desc_lbl = QLabel("Full cast on stage, house lights down")
-        self._desc_lbl.setStyleSheet(f"color: {theme.TEXT_MUTED};")
+        self._desc_lbl.setStyleSheet(f"color: {theme.TEXT_MUTED}; border: none;")
         self._desc_lbl.setWordWrap(True)
         root.addWidget(self._desc_lbl)
 
@@ -277,12 +291,12 @@ class _FontPreview(QFrame):
         self._op_name_lbl = QLabel("LIGHTING")
         self._op_name_lbl.setStyleSheet(
             f"color: {theme.OPERATOR_LIGHTING}; font-weight: 600; "
-            f"letter-spacing: 1.5px;"
+            f"letter-spacing: 1.5px; border: none;"
         )
         op_row.addWidget(self._op_name_lbl)
 
         self._op_comment_lbl = QLabel("Cue 12 GO — follow spot on lead")
-        self._op_comment_lbl.setStyleSheet(f"color: {theme.TEXT_BRIGHT};")
+        self._op_comment_lbl.setStyleSheet(f"color: {theme.TEXT_BRIGHT}; border: none;")
         op_row.addWidget(self._op_comment_lbl, stretch=1)
         root.addLayout(op_row)
 
@@ -298,22 +312,22 @@ class _FontPreview(QFrame):
         next_tag = QLabel("UP NEXT")
         next_tag.setStyleSheet(
             f"color: {theme.TEXT_DIM}; font-size: 10px; "
-            f"font-weight: 600; letter-spacing: 3px;"
+            f"font-weight: 600; letter-spacing: 3px; border: none;"
         )
         next_left.addWidget(next_tag)
 
         self._next_name_lbl = QLabel("Scene Change")
-        self._next_name_lbl.setStyleSheet(f"color: {theme.TEXT_PRIMARY};")
+        self._next_name_lbl.setStyleSheet(f"color: {theme.TEXT_PRIMARY}; border: none;")
         next_left.addWidget(self._next_name_lbl)
 
         self._next_desc_lbl = QLabel("Transition to Act 2")
-        self._next_desc_lbl.setStyleSheet(f"color: {theme.TEXT_MUTED};")
+        self._next_desc_lbl.setStyleSheet(f"color: {theme.TEXT_MUTED}; border: none;")
         next_left.addWidget(self._next_desc_lbl)
 
         nr.addLayout(next_left, stretch=1)
 
         self._cd_lbl = QLabel("01:24")
-        self._cd_lbl.setStyleSheet(f"color: {theme.TEXT_BRIGHT};")
+        self._cd_lbl.setStyleSheet(f"color: {theme.TEXT_BRIGHT}; border: none;")
         self._cd_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         nr.addWidget(self._cd_lbl)
 
@@ -323,7 +337,6 @@ class _FontPreview(QFrame):
     def update_sizes(self, cue_name: int, cue_desc: int, op_size: int,
                      op_name_size: int, next_name: int, next_desc: int,
                      countdown: int):
-        # Scale down proportionally for the preview panel
         scale = 0.45
 
         f = sans_font(max(8, int(cue_name * scale)), bold=True)
@@ -606,6 +619,37 @@ class SettingsDialog(QDialog):
             "Leave empty for open access on the local network."
         ))
 
+        # ── Remote URL info ───────────────────────────
+        ip_card = _section_card()
+        ip_lay = QVBoxLayout(ip_card)
+        ip_lay.setContentsMargins(16, 16, 16, 16)
+        ip_lay.setSpacing(8)
+
+        ip_lay.addWidget(_field_label("Remote Address"))
+
+        try:
+            from web_remote import get_local_ip
+            ip = get_local_ip()
+        except Exception:
+            ip = "127.0.0.1"
+
+        url_lbl = QLabel(f"http://{ip}:8080")
+        url_lbl.setFont(mono_font(14, bold=True))
+        url_lbl.setStyleSheet(
+            f"color: {theme.SEMANTIC_INFO}; border: none;"
+        )
+        url_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        url_lbl.setCursor(Qt.CursorShape.IBeamCursor)
+        ip_lay.addWidget(url_lbl)
+
+        ip_lay.addWidget(_hint_label(
+            "Operators open this address on their devices to connect. "
+            "Make sure all devices are on the same Wi-Fi network."
+        ))
+
+        lay.addWidget(ip_card)
+
+        # ── Password ──────────────────────────────────
         card = _section_card()
         cl = QVBoxLayout(card)
         cl.setContentsMargins(16, 16, 16, 16)
@@ -644,143 +688,134 @@ class SettingsDialog(QDialog):
 
     def _build_perf_tab(self, settings: ShowSettings) -> QWidget:
         page = QWidget()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        page_lay = QVBoxLayout(page)
+        page_lay.setContentsMargins(0, 0, 0, 0)
+        page_lay.setSpacing(0)
 
-        content = QWidget()
-        lay = QVBoxLayout(content)
-        lay.setSpacing(20)
-        lay.setContentsMargins(24, 24, 24, 24)
+        # ── Pinned live preview (always visible, never scrolls) ──
+        preview_wrap = QWidget()
+        preview_wrap.setStyleSheet(f"background: {theme.BG_APP};")
+        pw_lay = QVBoxLayout(preview_wrap)
+        pw_lay.setContentsMargins(24, 20, 24, 12)
+        pw_lay.setSpacing(8)
 
-        # ── Live preview ──────────────────────────────
-        lay.addWidget(_section_label("Live Preview"))
+        pw_lay.addWidget(_section_label("Live Preview"))
+
         self._font_preview = _FontPreview()
         shadow = QGraphicsDropShadowEffect(self._font_preview)
         shadow.setBlurRadius(20)
         shadow.setOffset(0, 4)
         shadow.setColor(QColor(0, 0, 0, 100))
         self._font_preview.setGraphicsEffect(shadow)
-        lay.addWidget(self._font_preview)
+        pw_lay.addWidget(self._font_preview)
 
-        # ── Current Cue sizes ─────────────────────────
+        page_lay.addWidget(preview_wrap)
+
+        # Subtle divider between preview and sliders
+        page_lay.addWidget(_divider())
+
+        # ── Scrollable slider controls ───────────────────────────
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+
+        content = QWidget()
+        lay = QVBoxLayout(content)
+        lay.setSpacing(14)
+        lay.setContentsMargins(24, 16, 24, 24)
+
+        # Current Cue sizes
         lay.addWidget(_section_label("Current Cue"))
-        card1 = _section_card()
-        cl1 = QVBoxLayout(card1)
-        cl1.setContentsMargins(16, 16, 16, 16)
-        cl1.setSpacing(14)
 
-        self._spin_cue_name = self._make_spin_row(
-            cl1, "Cue Name", 20, 120, settings.perf_cue_name_size
+        self._slider_cue_name = self._make_slider_row(
+            lay, "Cue Name", 20, 120, settings.perf_cue_name_size
         )
-        self._spin_cue_desc = self._make_spin_row(
-            cl1, "Description", 10, 60, settings.perf_cue_desc_size
+        self._slider_cue_desc = self._make_slider_row(
+            lay, "Description", 10, 60, settings.perf_cue_desc_size
         )
-        self._spin_op_size = self._make_spin_row(
-            cl1, "Operator Comments", 10, 50, settings.perf_operator_size
+        self._slider_op_size = self._make_slider_row(
+            lay, "Operator Comments", 10, 50, settings.perf_operator_size
         )
-        self._spin_op_name_size = self._make_spin_row(
-            cl1, "Operator Name Label", 8, 30, settings.perf_operator_name_size
+        self._slider_op_name_size = self._make_slider_row(
+            lay, "Operator Name Label", 8, 30, settings.perf_operator_name_size
         )
-        lay.addWidget(card1)
 
-        # ── Next Cue sizes ────────────────────────────
+        lay.addWidget(_divider())
+
+        # Next Cue sizes
         lay.addWidget(_section_label("Next Cue"))
-        card2 = _section_card()
-        cl2 = QVBoxLayout(card2)
-        cl2.setContentsMargins(16, 16, 16, 16)
-        cl2.setSpacing(14)
 
-        self._spin_next_name = self._make_spin_row(
-            cl2, "Cue Name", 14, 60, settings.perf_next_name_size
+        self._slider_next_name = self._make_slider_row(
+            lay, "Cue Name", 14, 60, settings.perf_next_name_size
         )
-        self._spin_next_desc = self._make_spin_row(
-            cl2, "Description", 10, 40, settings.perf_next_desc_size
+        self._slider_next_desc = self._make_slider_row(
+            lay, "Description", 10, 40, settings.perf_next_desc_size
         )
-        self._spin_countdown = self._make_spin_row(
-            cl2, "Countdown Timer", 16, 72, settings.perf_countdown_size
+        self._slider_countdown = self._make_slider_row(
+            lay, "Countdown Timer", 16, 72, settings.perf_countdown_size
         )
 
         self._chk_countdown = QCheckBox("Show countdown timer")
         self._chk_countdown.setChecked(settings.countdown_enabled)
-        cl2.addWidget(self._chk_countdown)
-
-        lay.addWidget(card2)
+        lay.addWidget(self._chk_countdown)
 
         lay.addStretch()
         scroll.setWidget(content)
-
-        page_lay = QVBoxLayout(page)
-        page_lay.setContentsMargins(0, 0, 0, 0)
-        page_lay.addWidget(scroll)
+        page_lay.addWidget(scroll, stretch=1)
 
         self._refresh_preview()
         return page
 
     # ── Helpers ──────────────────────────────────────────────────
 
-    def _make_spin_row(self, parent_layout: QVBoxLayout, label: str,
-                       lo: int, hi: int, value: int) -> QSpinBox:
+    def _make_slider_row(self, parent_layout: QVBoxLayout, label: str,
+                         lo: int, hi: int, value: int) -> QSlider:
         row = QHBoxLayout()
         row.setSpacing(12)
 
         lbl = QLabel(label)
-        lbl.setStyleSheet(f"color: {theme.TEXT_PRIMARY}; font-size: 12px;")
-        lbl.setMinimumWidth(160)
+        lbl.setStyleSheet(
+            f"color: {theme.TEXT_PRIMARY}; font-size: 12px; border: none;"
+        )
+        lbl.setMinimumWidth(140)
         row.addWidget(lbl)
 
-        spin = QSpinBox()
-        spin.setRange(lo, hi)
-        spin.setValue(value)
-        spin.setSuffix(" pt")
-        spin.setFixedWidth(90)
-        spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        spin.valueChanged.connect(self._refresh_preview)
-        row.addWidget(spin)
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setRange(lo, hi)
+        slider.setValue(value)
+        slider.setStyleSheet(_slider_qss())
+        slider.setCursor(Qt.CursorShape.PointingHandCursor)
+        row.addWidget(slider, stretch=1)
 
-        # Size indicator bar
-        bar_bg = QFrame()
-        bar_bg.setFixedHeight(4)
-        bar_bg.setStyleSheet(
-            f"background: {theme.BG_INPUT}; border-radius: 2px;"
+        val_lbl = QLabel(f"{value} pt")
+        val_lbl.setFixedWidth(50)
+        val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        val_lbl.setStyleSheet(
+            f"color: {theme.TEXT_MUTED}; font-size: 11px; border: none;"
         )
-        bar_bg.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        row.addWidget(val_lbl)
 
-        bar_fill = QFrame(bar_bg)
-        bar_fill.setFixedHeight(4)
-        bar_fill.setStyleSheet(
-            f"background: {theme.SEMANTIC_INFO}; border-radius: 2px;"
-        )
-        spin._bar_bg = bar_bg
-        spin._bar_fill = bar_fill
-        spin._lo = lo
-        spin._hi = hi
-        self._update_bar(spin)
-        spin.valueChanged.connect(lambda _v, s=spin: self._update_bar(s))
-        row.addWidget(bar_bg, stretch=1)
+        slider._val_lbl = val_lbl
+        slider.valueChanged.connect(lambda v, s=slider: self._on_slider_changed(s, v))
+        slider.valueChanged.connect(self._refresh_preview)
 
         parent_layout.addLayout(row)
-        return spin
+        return slider
 
-    def _update_bar(self, spin: QSpinBox):
-        lo = spin._lo
-        hi = spin._hi
-        frac = (spin.value() - lo) / max(hi - lo, 1)
-        total_w = spin._bar_bg.width() or 200
-        fill_w = max(4, int(frac * total_w))
-        spin._bar_fill.setFixedWidth(fill_w)
+    def _on_slider_changed(self, slider: QSlider, value: int):
+        slider._val_lbl.setText(f"{value} pt")
 
     def _refresh_preview(self, _v=None):
         if not hasattr(self, '_font_preview'):
             return
         self._font_preview.update_sizes(
-            cue_name=self._spin_cue_name.value(),
-            cue_desc=self._spin_cue_desc.value(),
-            op_size=self._spin_op_size.value(),
-            op_name_size=self._spin_op_name_size.value(),
-            next_name=self._spin_next_name.value(),
-            next_desc=self._spin_next_desc.value(),
-            countdown=self._spin_countdown.value(),
+            cue_name=self._slider_cue_name.value(),
+            cue_desc=self._slider_cue_desc.value(),
+            op_size=self._slider_op_size.value(),
+            op_name_size=self._slider_op_name_size.value(),
+            next_name=self._slider_next_name.value(),
+            next_desc=self._slider_next_desc.value(),
+            countdown=self._slider_countdown.value(),
         )
 
     def _rebuild_channel_combo(self, _unused=None, preferred: Optional[int] = None):
@@ -867,7 +902,6 @@ class SettingsDialog(QDialog):
         self._update_eye_icon()
 
     def _update_eye_icon(self):
-        # Use a simple text toggle since we don't have an eye icon in the set
         self._btn_eye.setText("◉" if self._pw_visible else "○")
         self._btn_eye.setStyleSheet(
             _ghost_icon_btn_qss() +
@@ -902,13 +936,13 @@ class SettingsDialog(QDialog):
             operator_names=op_names,
             operator_colors=op_colors,
             remote_password=self._remote_password.text(),
-            perf_cue_name_size=self._spin_cue_name.value(),
-            perf_cue_desc_size=self._spin_cue_desc.value(),
-            perf_operator_size=self._spin_op_size.value(),
-            perf_operator_name_size=self._spin_op_name_size.value(),
-            perf_next_name_size=self._spin_next_name.value(),
-            perf_next_desc_size=self._spin_next_desc.value(),
-            perf_countdown_size=self._spin_countdown.value(),
+            perf_cue_name_size=self._slider_cue_name.value(),
+            perf_cue_desc_size=self._slider_cue_desc.value(),
+            perf_operator_size=self._slider_op_size.value(),
+            perf_operator_name_size=self._slider_op_name_size.value(),
+            perf_next_name_size=self._slider_next_name.value(),
+            perf_next_desc_size=self._slider_next_desc.value(),
+            perf_countdown_size=self._slider_countdown.value(),
             countdown_enabled=self._chk_countdown.isChecked(),
         )
         self.accept()
