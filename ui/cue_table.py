@@ -165,6 +165,73 @@ class ColorDelegate(QStyledItemDelegate):
         model.setData(index, editor.currentData() or "", Qt.ItemDataRole.EditRole)
 
 
+# ── Color picker popup ───────────────────────────────────────────────────────
+
+class ColorPickerPopup(QFrame):
+    """Floating popup with round color swatches — single click to pick."""
+    color_selected = pyqtSignal(str)
+
+    SWATCH = 28
+    GAP = 4
+
+    def __init__(self, current_color: str, parent=None):
+        super().__init__(parent, Qt.WindowType.Popup)
+        self.setStyleSheet(
+            f"ColorPickerPopup {{ background: {theme.BG_SURFACE}; "
+            f"border: 1px solid {theme.BORDER}; "
+            f"border-radius: {theme.RADIUS_MD}px; }}"
+        )
+        shadow = QGraphicsDropShadowEffect(self)
+        shadow.setBlurRadius(16)
+        shadow.setOffset(0, 3)
+        shadow.setColor(QColor(0, 0, 0, 140))
+        self.setGraphicsEffect(shadow)
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(8, 8, 8, 8)
+        lay.setSpacing(self.GAP)
+
+        current = (current_color or "").strip().lower()
+        for name, qcolor in COLOR_PALETTE:
+            btn = QPushButton()
+            btn.setFixedSize(self.SWATCH, self.SWATCH)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            is_sel = (name.lower() == current) if name else (current == "")
+            r = self.SWATCH // 2
+
+            if name:
+                ring = theme.TEXT_BRIGHT if is_sel else "transparent"
+                btn.setStyleSheet(
+                    f"QPushButton {{ background: {qcolor.name()}; "
+                    f"border-radius: {r}px; border: 2px solid {ring}; }}"
+                    f"QPushButton:hover {{ border: 2px solid {theme.TEXT_MUTED}; }}"
+                )
+                btn.setToolTip(name.capitalize())
+            else:
+                ring = theme.TEXT_BRIGHT if is_sel else theme.BORDER
+                btn.setStyleSheet(
+                    f"QPushButton {{ background: transparent; "
+                    f"border-radius: {r}px; border: 2px dashed {ring}; "
+                    f"color: {theme.TEXT_DIM}; font-size: 14px; }}"
+                    f"QPushButton:hover {{ border: 2px solid {theme.TEXT_MUTED}; }}"
+                )
+                btn.setText("×")
+                btn.setToolTip("No color")
+
+            btn.clicked.connect(lambda _, n=name: self._pick(n))
+            lay.addWidget(btn)
+
+    def _pick(self, name: str):
+        self.color_selected.emit(name)
+        self.close()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.close()
+        else:
+            super().keyPressEvent(event)
+
+
 # ── Timecode editor popup ─────────────────────────────────────────────────────
 
 class TimecodePopup(QFrame):
@@ -563,6 +630,9 @@ class CueTable(QTableWidget):
             if idx.column() == 1 and self._edit_mode and not cue.is_divider:
                 self._open_timecode_editor(idx.row())
                 return
+            if idx.column() == COL_COLOR and self._edit_mode and not cue.is_divider:
+                self._open_color_picker(idx.row())
+                return
         super().mouseDoubleClickEvent(event)
 
     def mousePressEvent(self, event):
@@ -579,8 +649,8 @@ class CueTable(QTableWidget):
                 return
             if (self._edit_mode and idx.column() == COL_COLOR
                     and not cue.is_divider):
-                super().mousePressEvent(event)
-                self.editItem(self.item(idx.row(), COL_COLOR))
+                self.setCurrentCell(idx.row(), idx.column())
+                self._open_color_picker(idx.row())
                 return
         super().mousePressEvent(event)
 
@@ -637,6 +707,22 @@ class CueTable(QTableWidget):
 
     def _apply_timecode(self, row: int, tc: str):
         self.cue_data_changed.emit(row, "timecode", tc)
+
+    def _open_color_picker(self, row: int):
+        cue = self._cues[row]
+        item = self.item(row, COL_COLOR)
+        if not item:
+            return
+        rect = self.visualItemRect(item)
+        global_pos = self.viewport().mapToGlobal(rect.bottomLeft())
+
+        popup = ColorPickerPopup(cue.color, self)
+        popup.color_selected.connect(lambda c: self._apply_color(row, c))
+        popup.move(global_pos)
+        popup.show()
+
+    def _apply_color(self, row: int, color: str):
+        self.cue_data_changed.emit(row, "color", color)
 
     # ── highlight ─────────────────────────────────────────────────────────────
 
@@ -860,9 +946,7 @@ class CueTable(QTableWidget):
                         self.editItem(item)
                     return
                 if col == COL_COLOR and not cue.is_divider:
-                    item = self.item(row, col)
-                    if item:
-                        self.editItem(item)
+                    self._open_color_picker(row)
                     return
             return
 
